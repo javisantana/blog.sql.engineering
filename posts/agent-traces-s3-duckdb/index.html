@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>Testing agent traces with SQL — sql.engineering</title>
+  <meta name="description" content="MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.">
+  <link rel="canonical" href="https://blog.sql.engineering/posts/agent-traces-s3-duckdb/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/posts/agent-traces-s3-duckdb/index.md">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="Testing agent traces with SQL — sql.engineering">
+  <meta property="og:description" content="MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.">
+  <meta property="og:url" content="https://blog.sql.engineering/posts/agent-traces-s3-duckdb/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Testing agent traces with SQL — sql.engineering">
+  <meta name="twitter:description" content="MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Testing agent traces with SQL", "description": "MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.", "datePublished": "2026-12-25", "url": "https://blog.sql.engineering/posts/agent-traces-s3-duckdb/", "keywords": "sql, duckdb, iceberg, agents, s3", "author": {"@type": "Person", "name": "Javi Santana", "url": "https://javisantana.com"}, "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <a class="crumb" href="/">&larr; all writing</a>
+
+    <header class="article-header">
+      <p class="article-byline">
+        <time datetime="2026-12-25">2026-12-25</time>
+        <span>&middot;</span>
+        <span>3 min read</span>
+        <span>&middot;</span>
+        <span>574 words</span>
+        <span>&middot;</span>
+        <span>Javi Santana</span>
+      </p>
+      <h1>Testing agent traces with SQL</h1>
+      <p class="article-deck">MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.</p>
+      <div class="article-stats">
+        <div class="article-tags"><a class="post-tag" href="/tags/sql/">#sql</a><a class="post-tag" href="/tags/duckdb/">#duckdb</a><a class="post-tag" href="/tags/iceberg/">#iceberg</a><a class="post-tag" href="/tags/agents/">#agents</a><a class="post-tag" href="/tags/s3/">#s3</a></div>
+        <a class="raw-md" href="/posts/agent-traces-s3-duckdb/index.md">raw .md</a>
+      </div>
+    </header>
+
+      <details class="toc-mobile">
+        <summary>contents &middot; 4 sections</summary>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#loading-the-dataset">Loading the dataset</a></li>
+          <li class="toc-h2"><a href="#running-the-queries">Running the queries</a></li>
+          <li class="toc-h2"><a href="#one-query-that-actualy-surprised-me">One query that actualy surprised me</a></li>
+          <li class="toc-h2"><a href="#so-do-you-need-a-custom-database">So do you need a custom database?</a></li>
+        </ul>
+      </details>
+
+    <div class="article-grid">
+      <article class="prose" data-analytics-section="article">
+<p>Yesterday I saw <a href="https://x.com/maxloffgren/status/2136220951704654022" target="_blank" rel="noopener noreferrer">Max Loffgren's post about MaxQ</a>, a Rust database for agent traces built on S3. They indexed 1M+ traces from <code>nvidia/Open-SWE-Traces</code> and got 1 byte/token, 1ms warm keyword search, 3ms vector search and 250ms cold keyword search.</p>
+<p>Pretty cool stuff, to be honest.</p>
+<p>It made me wonder. What happens if you dont build a custom database at all? Just push the same agent traces as JSON into <code>sql.engineering</code>, let them land as Iceberg in your own S3, and run DuckDB on top.</p>
+<p>So I tried it.</p>
+<h2 id="loading-the-dataset">Loading the dataset<a class="heading-anchor" href="#loading-the-dataset" aria-label="Link to section">#</a></h2>
+<p>The full <code>nvidia/Open-SWE-Traces</code> dataset is 59 GB of Parquet (~1M+ traces). I didn't load all of it. I didn't want to spend my morning pushing 60 GB or hit my own 64 MB/hour rate limit :)</p>
+<p>Instead I streamed 316 full traces across three harnesses (<code>claudecode</code>, <code>openhands</code> and <code>sweagent</code>). One JSON event per agent step, posted to one URL. That's 28,832 steps, 58.4 MB of raw JSON, around 11.6M tokens.</p>
+<p>Loading took 58 seconds, including pulling from Hugging Face. Zero retries.</p>
+<p>In my S3 Tables bucket those 58.4 MB of JSON landed as 15.0 MB of Parquet. <strong>That's 1.29 bytes/token with plain Parquet and zero custom storage engine.</strong> Not 1 byte/token, sure, but pretty close. And the AWS bill for the 156 write ops was less than a tenth of a cent.</p>
+<h2 id="running-the-queries">Running the queries<a class="heading-anchor" href="#running-the-queries" aria-label="Link to section">#</a></h2>
+<p>First I attached the S3 Iceberg table directly in DuckDB and ran cold queries straight against S3:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">cold_stats.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  json_extract_string(body::JSON, &#x27;$.harness&#x27;) AS harness,
+  json_extract_string(body::JSON, &#x27;$.model&#x27;)   AS model,
+  count(DISTINCT json_extract_string(body::JSON, &#x27;$.trajectory_id&#x27;)) AS traces,
+  count(*) AS steps,
+  round(100.0 * count(DISTINCT CASE
+    WHEN json_extract(body::JSON, &#x27;$.resolved&#x27;)::INT = 1
+    THEN json_extract_string(body::JSON, &#x27;$.trajectory_id&#x27;) END)
+    / count(DISTINCT json_extract_string(body::JSON, &#x27;$.trajectory_id&#x27;)), 1) AS resolve_pct
+FROM lake.analytics.events
+GROUP BY 1, 2 ORDER BY traces DESC;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.harness&#x27;</span>) <span class="tok-kw">AS</span> harness,
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.model&#x27;</span>)   <span class="tok-kw">AS</span> model,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.trajectory_id&#x27;</span>)) <span class="tok-kw">AS</span> traces,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> steps,
+  <span class="tok-fn">round</span>(<span class="tok-num">100.0</span> * <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-kw">CASE</span>
+    <span class="tok-kw">WHEN</span> <span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.resolved&#x27;</span>)::<span class="tok-type">INT</span> = <span class="tok-num">1</span>
+    <span class="tok-kw">THEN</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.trajectory_id&#x27;</span>) <span class="tok-kw">END</span>)
+    / <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.trajectory_id&#x27;</span>)), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> resolve_pct
+<span class="tok-kw">FROM</span> lake.analytics.events
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span> <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> traces <span class="tok-kw">DESC</span>;</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">duckdb (cold on S3 — 2.3s)</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-text" data-raw="┌────────────┬────────────────────┬────────┬───────┬─────────────┐
+│  harness   │       model        │ traces │ steps │ resolve_pct │
+├────────────┼────────────────────┼────────┼───────┼─────────────┤
+│ openhands  │ Qwen3.8-Flash-Next │    146 │  8621 │        58.9 │
+│ claudecode │ Qwen3.8-27B        │     89 │  7892 │        67.4 │
+│ sweagent   │ MiniMax-M2.5       │     81 │ 12319 │        35.8 │
+└────────────┴────────────────────┴────────┴───────┴─────────────┘">┌────────────┬────────────────────┬────────┬───────┬─────────────┐
+│  harness   │       model        │ traces │ steps │ resolve_pct │
+├────────────┼────────────────────┼────────┼───────┼─────────────┤
+│ openhands  │ Qwen3.8-Flash-Next │    146 │  8621 │        58.9 │
+│ claudecode │ Qwen3.8-27B        │     89 │  7892 │        67.4 │
+│ sweagent   │ MiniMax-M2.5       │     81 │ 12319 │        35.8 │
+└────────────┴────────────────────┴────────┴───────┴─────────────┘</code></pre></div>
+<p>A cold keyword search for <code>ImportError</code> across all 28,832 steps took <strong>2.0 seconds</strong> (184 matching steps in 90 traces).</p>
+<p>Obviously slower than 250ms. Plain Iceberg has no inverted index, so DuckDB has to pull the Parquet files from S3 and scan them. That's the trade-off.</p>
+<p>Then I extracted the table once into a local DuckDB file (<code>3.3s</code>) and built DuckDB's built-in BM25 <code>fts</code> index (<code>3.1s</code>). Once warm, everything flies:</p>
+<div class="table-wrap"><table><thead><tr><th>Query (28,832 steps / 11.6M tokens)</th><th style="text-align:right">Cold (S3)</th><th style="text-align:right">Warm (local DuckDB)</th></tr></thead><tbody><tr><td>Pass rate by harness &amp; model</td><td style="text-align:right">2,295 ms</td><td style="text-align:right">5 ms</td></tr><tr><td>Keyword search (<code>ImportError</code>)</td><td style="text-align:right">1,999 ms</td><td style="text-align:right">9 ms</td></tr><tr><td>BM25 full-text search (<code>pytest timeout</code>)</td><td style="text-align:right">—</td><td style="text-align:right">12 ms</td></tr><tr><td>Tool loop detector (<code>LAG()</code> window)</td><td style="text-align:right">—</td><td style="text-align:right">5 ms</td></tr><tr><td>Replay one trajectory step-by-step</td><td style="text-align:right">—</td><td style="text-align:right">1 ms</td></tr><tr><td>Top tools across harnesses</td><td style="text-align:right">—</td><td style="text-align:right">1 ms</td></tr></tbody></table></div>
+<h2 id="one-query-that-actualy-surprised-me">One query that actualy surprised me<a class="heading-anchor" href="#one-query-that-actualy-surprised-me" aria-label="Link to section">#</a></h2>
+<p>With all the steps in SQL, I wanted to see if agents getting stuck calling the same tool over and over kills pass rate. One <code>LAG()</code> window query, 5ms:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">loop_detector.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="WITH tool_steps AS (
+  SELECT trajectory_id, resolved, step_idx,
+         array_to_string(tools, &#x27;,&#x27;) AS tool_sig
+  FROM steps WHERE len(tools) &gt; 0
+),
+runs AS (
+  SELECT *,
+    CASE WHEN tool_sig = lag(tool_sig) OVER (PARTITION BY trajectory_id ORDER BY step_idx)
+         THEN 0 ELSE 1 END AS is_new
+  FROM tool_steps
+),
+streaks AS (
+  SELECT trajectory_id, resolved, count(*) AS streak
+  FROM (SELECT *, sum(is_new) OVER (PARTITION BY trajectory_id ORDER BY step_idx) AS grp FROM runs)
+  GROUP BY 1, 2, grp
+),
+per_trace AS (
+  SELECT trajectory_id, resolved, max(streak) AS max_streak FROM streaks GROUP BY 1, 2
+)
+SELECT
+  CASE WHEN max_streak &gt;= 5 THEN &#x27;looped (&gt;=5x same tool)&#x27; ELSE &#x27;clean (&lt;5x)&#x27; END AS behavior,
+  count(*) AS traces,
+  round(100.0 * avg(resolved), 1) AS resolve_pct,
+  max(max_streak) AS worst_streak
+FROM per_trace GROUP BY 1 ORDER BY 1;"><span class="tok-kw">WITH</span> tool_steps <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> trajectory_id, resolved, step_idx,
+         <span class="tok-fn">array_to_string</span>(tools, <span class="tok-str">&#x27;,&#x27;</span>) <span class="tok-kw">AS</span> tool_sig
+  <span class="tok-kw">FROM</span> steps <span class="tok-kw">WHERE</span> <span class="tok-fn">len</span>(tools) &gt; <span class="tok-num">0</span>
+),
+runs <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> *,
+    <span class="tok-kw">CASE</span> <span class="tok-kw">WHEN</span> tool_sig = <span class="tok-fn">lag</span>(tool_sig) <span class="tok-kw">OVER</span> (<span class="tok-kw">PARTITION</span> <span class="tok-kw">BY</span> trajectory_id <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> step_idx)
+         <span class="tok-kw">THEN</span> <span class="tok-num">0</span> <span class="tok-kw">ELSE</span> <span class="tok-num">1</span> <span class="tok-kw">END</span> <span class="tok-kw">AS</span> is_new
+  <span class="tok-kw">FROM</span> tool_steps
+),
+streaks <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> trajectory_id, resolved, <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> streak
+  <span class="tok-kw">FROM</span> (<span class="tok-kw">SELECT</span> *, <span class="tok-fn">sum</span>(is_new) <span class="tok-kw">OVER</span> (<span class="tok-kw">PARTITION</span> <span class="tok-kw">BY</span> trajectory_id <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> step_idx) <span class="tok-kw">AS</span> grp <span class="tok-kw">FROM</span> runs)
+  <span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span>, grp
+),
+per_trace <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> trajectory_id, resolved, <span class="tok-fn">max</span>(streak) <span class="tok-kw">AS</span> max_streak <span class="tok-kw">FROM</span> streaks <span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span>
+)
+<span class="tok-kw">SELECT</span>
+  <span class="tok-kw">CASE</span> <span class="tok-kw">WHEN</span> max_streak &gt;= <span class="tok-num">5</span> <span class="tok-kw">THEN</span> <span class="tok-str">&#x27;looped (&gt;=5x same tool)&#x27;</span> <span class="tok-kw">ELSE</span> <span class="tok-str">&#x27;clean (&lt;5x)&#x27;</span> <span class="tok-kw">END</span> <span class="tok-kw">AS</span> behavior,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> traces,
+  <span class="tok-fn">round</span>(<span class="tok-num">100.0</span> * <span class="tok-fn">avg</span>(resolved), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> resolve_pct,
+  <span class="tok-fn">max</span>(max_streak) <span class="tok-kw">AS</span> worst_streak
+<span class="tok-kw">FROM</span> per_trace <span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span> <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>;</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">duckdb (warm — 5ms)</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-text" data-raw="┌─────────────────────────┬────────┬─────────────┬──────────────┐
+│        behavior         │ traces │ resolve_pct │ worst_streak │
+├─────────────────────────┼────────┼─────────────┼──────────────┤
+│ clean (&lt;5x)             │     64 │        82.8 │            4 │
+│ looped (&gt;=5x same tool) │    252 │        40.5 │           77 │
+└─────────────────────────┴────────┴─────────────┴──────────────┘">┌─────────────────────────┬────────┬─────────────┬──────────────┐
+│        behavior         │ traces │ resolve_pct │ worst_streak │
+├─────────────────────────┼────────┼─────────────┼──────────────┤
+│ clean (&lt;5x)             │     64 │        82.8 │            4 │
+│ looped (&gt;=5x same tool) │    252 │        40.5 │           77 │
+└─────────────────────────┴────────┴─────────────┴──────────────┘</code></pre></div>
+<p>82.8% pass rate when the agent stays clean, 40.5% when it loops. One run called the exact same tool 77 times in a row.</p>
+<p>And replaying any trace step-by-step is 1ms:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">replay trace (1ms)</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-text" data-raw="step 0 | system    |           | You are a Claude agent...
+step 2 | assistant | Bash,Bash |
+step 5 | assistant | Read      |
+step 7 | assistant | Bash      | Now let me look at the tests and other usages...">step 0 | system    |           | You are a Claude agent...
+step 2 | assistant | Bash,Bash |
+step 5 | assistant | Read      |
+step 7 | assistant | Bash      | Now let me look at the tests and other usages...</code></pre></div>
+<h2 id="so-do-you-need-a-custom-database">So do you need a custom database?<a class="heading-anchor" href="#so-do-you-need-a-custom-database" aria-label="Link to section">#</a></h2>
+<p>Don't get me wrong, MaxQ looks super solid. If you are running huge RL training loops over millions of traces and you need vector search or trajectory forking, a custom Rust engine makes total sense. Different problem than what I'm doing here.</p>
+<p>For the other 90% of teams just trying to figure out why their agent broke in production, dumping JSON events into S3 Iceberg and running DuckDB gets you 80% of what you need without maintaining a new database.</p>
+<p>Turns out boring SQL is still hard to beat :)</p>
+      </article>
+      <aside class="toc-rail" aria-label="Table of contents">
+        <p class="toc-title">contents</p>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#loading-the-dataset">Loading the dataset</a></li>
+          <li class="toc-h2"><a href="#running-the-queries">Running the queries</a></li>
+          <li class="toc-h2"><a href="#one-query-that-actualy-surprised-me">One query that actualy surprised me</a></li>
+          <li class="toc-h2"><a href="#so-do-you-need-a-custom-database">So do you need a custom database?</a></li>
+        </ul>
+      </aside>
+    </div>
+
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <nav class="post-nav" aria-label="Adjacent posts"><a class="nav-prev" href="/posts/events-in-your-s3/"><span class="nav-dir">&larr; older</span><span class="nav-title">Why I built sql.engineering</span></a><a class="nav-next" href="/posts/web-analytics-s3-duckdb/"><span class="nav-dir">newer &rarr;</span><span class="nav-title">How to do web analytics in S3 with DuckDB</span></a></nav>
+
+    <aside class="colophon" data-analytics-section="handoff">
+      <p>
+        <strong>sql.engineering</strong> &mdash; web, app, and agent events straight into Apache Iceberg in your own AWS S3 bucket.
+        2 months free, then $1/month.
+      </p>
+      <a href="https://sql.engineering">try sql.engineering &rarr;</a>
+    </aside>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+# sql.engineering — Blog
+
+> Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.
+
+- Main product: https://sql.engineering
+- Product agent docs: https://sql.engineering/llms.txt
+- RSS feed: https://blog.sql.engineering/feed.xml
+
+## Posts
+
+- [05] How to analyze live Wikipedia changes with SQL (2026-12-26) — https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/index.md
+  Stream Wikimedia's live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.
+  Tags: #wikipedia, #streaming, #sql, #duckdb, #iceberg
+- [04] How to do product analytics in S3 with DuckDB (2026-12-26) — https://blog.sql.engineering/posts/product-analytics-s3-duckdb/index.md
+  Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.
+  Tags: #product-analytics, #sql, #duckdb, #iceberg, #funnels
+- [03] How to do web analytics in S3 with DuckDB (2026-12-26) — https://blog.sql.engineering/posts/web-analytics-s3-duckdb/index.md
+  Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.
+  Tags: #web-analytics, #sql, #duckdb, #iceberg, #s3
+- [02] Testing agent traces with SQL (2026-12-25) — https://blog.sql.engineering/posts/agent-traces-s3-duckdb/index.md
+  MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.
+  Tags: #sql, #duckdb, #iceberg, #agents, #s3
+- [01] Why I built sql.engineering (2026-12-25) — https://blog.sql.engineering/posts/events-in-your-s3/index.md
+  Your web events in your own S3 so you or your agent can run SQL on them.
+  Tags: #sql, #iceberg, #s3, #duckdb, #agents
+
+## Products
+
+- Stream HTTP JSON Events Straight to Apache Iceberg — https://sql.engineering/products/http-to-iceberg/ (md: https://sql.engineering/products/http-to-iceberg/index.md)
+  Stream web, backend, and AI agent JSON events directly into Apache Iceberg tables in your own AWS S3 Tables bucket — zero Kafka, zero Flink, query with DuckDB.
+
+## Free Tools
+
+- AWS S3 Tables & Iceberg Cost Calculator — https://sql.engineering/tools/s3-tables-cost-calculator/ (md: https://sql.engineering/tools/s3-tables-cost-calculator/index.md)
+  Estimate monthly AWS S3 Tables storage, PUTs, compaction, and Apache Iceberg small-file overhead vs Amazon Data Firehose and SaaS analytics.
+- AWS S3 Tables IAM & DuckDB Setup Generator — https://sql.engineering/tools/s3-tables-iam-generator/ (md: https://sql.engineering/tools/s3-tables-iam-generator/index.md)
+  Generate copy-paste AWS CLI commands, least-privilege IAM trust and policy JSON, Terraform HCL, and DuckDB Iceberg ATTACH SQL for Amazon S3 Tables.
+
+## Alternatives
+
+- Amazon Data Firehose to Iceberg vs sql.engineering — https://sql.engineering/alternatives/aws-firehose-iceberg/ (md: https://sql.engineering/alternatives/aws-firehose-iceberg/index.md)
+  Real dollar math, 5 KB minimum billing quirks, and setup differences between streaming events with Amazon Data Firehose to Iceberg vs sql.engineering.

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>How to do web analytics in S3 with DuckDB — sql.engineering</title>
+  <meta name="description" content="Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.">
+  <link rel="canonical" href="https://blog.sql.engineering/posts/web-analytics-s3-duckdb/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/posts/web-analytics-s3-duckdb/index.md">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="How to do web analytics in S3 with DuckDB — sql.engineering">
+  <meta property="og:description" content="Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.">
+  <meta property="og:url" content="https://blog.sql.engineering/posts/web-analytics-s3-duckdb/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="How to do web analytics in S3 with DuckDB — sql.engineering">
+  <meta name="twitter:description" content="Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "How to do web analytics in S3 with DuckDB", "description": "Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.", "datePublished": "2026-12-26", "url": "https://blog.sql.engineering/posts/web-analytics-s3-duckdb/", "keywords": "web-analytics, sql, duckdb, iceberg, s3", "author": {"@type": "Person", "name": "Javi Santana", "url": "https://javisantana.com"}, "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <a class="crumb" href="/">&larr; all writing</a>
+
+    <header class="article-header">
+      <p class="article-byline">
+        <time datetime="2026-12-26">2026-12-26</time>
+        <span>&middot;</span>
+        <span>2 min read</span>
+        <span>&middot;</span>
+        <span>350 words</span>
+        <span>&middot;</span>
+        <span>Javi Santana</span>
+      </p>
+      <h1>How to do web analytics in S3 with DuckDB</h1>
+      <p class="article-deck">Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.</p>
+      <div class="article-stats">
+        <div class="article-tags"><a class="post-tag" href="/tags/web-analytics/">#web-analytics</a><a class="post-tag" href="/tags/sql/">#sql</a><a class="post-tag" href="/tags/duckdb/">#duckdb</a><a class="post-tag" href="/tags/iceberg/">#iceberg</a><a class="post-tag" href="/tags/s3/">#s3</a></div>
+        <a class="raw-md" href="/posts/web-analytics-s3-duckdb/index.md">raw .md</a>
+      </div>
+    </header>
+
+      <details class="toc-mobile">
+        <summary>contents &middot; 4 sections</summary>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-drop-one-script-tag">1. Drop one script tag</a></li>
+          <li class="toc-h2"><a href="#2-attach-your-s3-table-in-duckdb">2. Attach your S3 Table in DuckDB</a></li>
+          <li class="toc-h2"><a href="#3-daily-visitors-top-pages-and-referrers">3. Daily visitors, top pages and referrers</a></li>
+          <li class="toc-h2"><a href="#4-did-anyone-actualy-read-the-page">4. Did anyone actualy read the page?</a></li>
+        </ul>
+      </details>
+
+    <div class="article-grid">
+      <article class="prose" data-analytics-section="article">
+<p>Every time I ship a new site I only care about five numbers. How many people showed up, where they came from, which pages they opened, if they actualy read past the fold, and if they clicked the button.</p>
+<p>That's it. You don't need a 40-tab SaaS dashbaord for five SQL queries.</p>
+<p>Here is the exact setup we run on <code>sql.engineering</code> itself.</p>
+<h2 id="1-drop-one-script-tag">1. Drop one script tag<a class="heading-anchor" href="#1-drop-one-script-tag" aria-label="Link to section">#</a></h2>
+<p>Put <code>tracking.js</code> on your pages with your source's write key (your coding agent creates the source in 2 minutes from <code>/llms.txt</code>):</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">index.html</span><span class="code-sep">&middot;</span><span class="code-lang">html</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-html" data-raw="&lt;script defer src=&quot;https://sql.engineering/tracking.js&quot; data-key=&quot;wk_your_write_key&quot;&gt;&lt;/script&gt;">&lt;script defer src=&quot;https://sql.engineering/tracking.js&quot; data-key=&quot;wk_your_write_key&quot;&gt;&lt;/script&gt;</code></pre></div>
+<p>Out of the box it batches <code>start</code> (pageview), <code>end</code> (active reading time and max scroll %), <code>scroll</code>, <code>click</code>, <code>copy</code>, and <code>reached_end</code> events and posts them straight into your S3 Iceberg table.</p>
+<p>If you want to know which section on a landing page loses people, add <code>data-analytics-section</code> to your <code>&lt;section&gt;</code> tags:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">sections.html</span><span class="code-sep">&middot;</span><span class="code-lang">html</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-html" data-raw="&lt;section id=&quot;hero&quot; data-analytics-section=&quot;hero&quot;&gt;...&lt;/section&gt;
+&lt;section id=&quot;pricing&quot; data-analytics-section=&quot;pricing&quot;&gt;...&lt;/section&gt;">&lt;section id=&quot;hero&quot; data-analytics-section=&quot;hero&quot;&gt;...&lt;/section&gt;
+&lt;section id=&quot;pricing&quot; data-analytics-section=&quot;pricing&quot;&gt;...&lt;/section&gt;</code></pre></div>
+<p>That emits <code>section_enter</code> and <code>section_exit</code> events automatically. Zero extra JS.</p>
+<h2 id="2-attach-your-s3-table-in-duckdb">2. Attach your S3 Table in DuckDB<a class="heading-anchor" href="#2-attach-your-s3-table-in-duckdb" aria-label="Link to section">#</a></h2>
+<p>Every event lands as compressed Parquet inside your own AWS S3 Tables bucket (or a hosted table if you don't want to touch IAM yet). Open DuckDB and attach it read-only:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">attach.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="INSTALL iceberg; LOAD iceberg;
+CREATE SECRET (TYPE s3, PROVIDER credential_chain, CHAIN &#x27;env&#x27;, REGION &#x27;eu-north-1&#x27;);
+ATTACH &#x27;arn:aws:s3tables:eu-north-1:123456789012:bucket/my-web-events&#x27; AS web (
+  TYPE iceberg, ENDPOINT_TYPE s3_tables, READ_ONLY
+);"><span class="tok-kw">INSTALL</span> <span class="tok-kw">iceberg</span>; <span class="tok-kw">LOAD</span> <span class="tok-kw">iceberg</span>;
+<span class="tok-kw">CREATE</span> <span class="tok-fn">SECRET</span> (TYPE s3, PROVIDER credential_chain, CHAIN <span class="tok-str">&#x27;env&#x27;</span>, REGION <span class="tok-str">&#x27;eu-north-1&#x27;</span>);
+<span class="tok-kw">ATTACH</span> <span class="tok-str">&#x27;arn:aws:s3tables:eu-north-1:123456789012:bucket/my-web-events&#x27;</span> <span class="tok-kw">AS</span> <span class="tok-fn">web</span> (
+  TYPE <span class="tok-kw">iceberg</span>, ENDPOINT_TYPE s3_tables, READ_ONLY
+);</code></pre></div>
+<h2 id="3-daily-visitors-top-pages-and-referrers">3. Daily visitors, top pages and referrers<a class="heading-anchor" href="#3-daily-visitors-top-pages-and-referrers" aria-label="Link to section">#</a></h2>
+<p>This is 90% of what people open Google Analytics or Plausible for:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">traffic.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  date_trunc(&#x27;day&#x27;, ts) AS day,
+  json_extract_string(body::JSON, &#x27;$.path&#x27;) AS path,
+  count(DISTINCT json_extract_string(body::JSON, &#x27;$.sessionId&#x27;)) AS sessions,
+  count(*) FILTER (WHERE json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;start&#x27;) AS pageviews
+FROM web.analytics.events
+WHERE ts &gt;= now() - INTERVAL 14 DAY
+GROUP BY 1, 2
+ORDER BY 1 DESC, 3 DESC
+LIMIT 20;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">date_trunc</span>(<span class="tok-str">&#x27;day&#x27;</span>, ts) <span class="tok-kw">AS</span> day,
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.path&#x27;</span>) <span class="tok-kw">AS</span> path,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sessionId&#x27;</span>)) <span class="tok-kw">AS</span> sessions,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;start&#x27;</span>) <span class="tok-kw">AS</span> pageviews
+<span class="tok-kw">FROM</span> web.analytics.events
+<span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">14</span> DAY
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span> <span class="tok-kw">DESC</span>, <span class="tok-num">3</span> <span class="tok-kw">DESC</span>
+<span class="tok-kw">LIMIT</span> <span class="tok-num">20</span>;</code></pre></div>
+<p>Want to see where traffic actualy comes from (including ChatGPT, Perplexity, HN, X and so on)? Group by referrer domain:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">referrers.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  coalesce(nullif(regexp_extract(json_extract_string(body::JSON, &#x27;$.referrer&#x27;), &#x27;^https?://([^/]+)&#x27;, 1), &#x27;&#x27;), &#x27;(direct)&#x27;) AS source,
+  count(DISTINCT json_extract_string(body::JSON, &#x27;$.sessionId&#x27;)) AS sessions
+FROM web.analytics.events
+WHERE ts &gt;= now() - INTERVAL 7 DAY
+  AND json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;start&#x27;
+GROUP BY 1
+ORDER BY 2 DESC
+LIMIT 15;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">coalesce</span>(<span class="tok-fn">nullif</span>(<span class="tok-fn">regexp_extract</span>(<span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.referrer&#x27;</span>), <span class="tok-str">&#x27;^https?://([^/]+)&#x27;</span>, <span class="tok-num">1</span>), <span class="tok-str">&#x27;&#x27;</span>), <span class="tok-str">&#x27;(direct)&#x27;</span>) <span class="tok-kw">AS</span> source,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sessionId&#x27;</span>)) <span class="tok-kw">AS</span> sessions
+<span class="tok-kw">FROM</span> web.analytics.events
+<span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">7</span> DAY
+  <span class="tok-kw">AND</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;start&#x27;</span>
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">2</span> <span class="tok-kw">DESC</span>
+<span class="tok-kw">LIMIT</span> <span class="tok-num">15</span>;</code></pre></div>
+<h2 id="4-did-anyone-actualy-read-the-page">4. Did anyone actualy read the page?<a class="heading-anchor" href="#4-did-anyone-actualy-read-the-page" aria-label="Link to section">#</a></h2>
+<p>Pageviews lie all the time. Half your HN traffic bounces in 3 seconds. Because <code>tracking.js</code> measures visible active time (ignoring background tabs) and max scroll depth on <code>end</code>, you can check real engagement in one query:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">engagement.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  json_extract_string(body::JSON, &#x27;$.path&#x27;) AS path,
+  count(DISTINCT json_extract_string(body::JSON, &#x27;$.sessionId&#x27;)) AS sessions,
+  round(quantile_cont(TRY_CAST(json_extract(body::JSON, &#x27;$.activeDuration&#x27;) AS DOUBLE), 0.5)
+        FILTER (WHERE json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;end&#x27;), 1) AS median_active_s,
+  round(quantile_cont(TRY_CAST(json_extract(body::JSON, &#x27;$.maxProgress&#x27;) AS DOUBLE), 0.5)
+        FILTER (WHERE json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;end&#x27;), 0) AS median_scroll_pct,
+  count(DISTINCT CASE WHEN json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;reached_end&#x27;
+        THEN json_extract_string(body::JSON, &#x27;$.sessionId&#x27;) END) AS finished
+FROM web.analytics.events
+WHERE ts &gt;= now() - INTERVAL 7 DAY
+GROUP BY 1
+ORDER BY 2 DESC;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.path&#x27;</span>) <span class="tok-kw">AS</span> path,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sessionId&#x27;</span>)) <span class="tok-kw">AS</span> sessions,
+  <span class="tok-fn">round</span>(<span class="tok-fn">quantile_cont</span>(<span class="tok-fn">TRY_CAST</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.activeDuration&#x27;</span>) <span class="tok-kw">AS</span> <span class="tok-type">DOUBLE</span>), <span class="tok-num">0.5</span>)
+        <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;end&#x27;</span>), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> median_active_s,
+  <span class="tok-fn">round</span>(<span class="tok-fn">quantile_cont</span>(<span class="tok-fn">TRY_CAST</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.maxProgress&#x27;</span>) <span class="tok-kw">AS</span> <span class="tok-type">DOUBLE</span>), <span class="tok-num">0.5</span>)
+        <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;end&#x27;</span>), <span class="tok-num">0</span>) <span class="tok-kw">AS</span> median_scroll_pct,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-kw">CASE</span> <span class="tok-kw">WHEN</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;reached_end&#x27;</span>
+        <span class="tok-kw">THEN</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sessionId&#x27;</span>) <span class="tok-kw">END</span>) <span class="tok-kw">AS</span> finished
+<span class="tok-kw">FROM</span> web.analytics.events
+<span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">7</span> DAY
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">2</span> <span class="tok-kw">DESC</span>;</code></pre></div>
+<p>And if you tagged your landing page sections, the drop-off funnel is literally six lines:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">section_dropoff.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  json_extract_string(body::JSON, &#x27;$.sectionName&#x27;) AS section,
+  count(DISTINCT json_extract_string(body::JSON, &#x27;$.sessionId&#x27;)) AS sessions
+FROM web.analytics.events
+WHERE ts &gt;= now() - INTERVAL 7 DAY
+  AND json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;section_enter&#x27;
+GROUP BY 1
+ORDER BY 2 DESC;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sectionName&#x27;</span>) <span class="tok-kw">AS</span> section,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.sessionId&#x27;</span>)) <span class="tok-kw">AS</span> sessions
+<span class="tok-kw">FROM</span> web.analytics.events
+<span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">7</span> DAY
+  <span class="tok-kw">AND</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;section_enter&#x27;</span>
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">2</span> <span class="tok-kw">DESC</span>;</code></pre></div>
+<p><strong>Once the raw events are in S3 Iceberg, you don't even have to write these queries by hand.</strong> Point Claude Code or Cursor at your table and ask "which referrer had the highest scroll depth this week?" and it runs DuckDB for you.</p>
+<p>No dashboards, no cookie-banner bloat, and you keep every row forever :)</p>
+      </article>
+      <aside class="toc-rail" aria-label="Table of contents">
+        <p class="toc-title">contents</p>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-drop-one-script-tag">1. Drop one script tag</a></li>
+          <li class="toc-h2"><a href="#2-attach-your-s3-table-in-duckdb">2. Attach your S3 Table in DuckDB</a></li>
+          <li class="toc-h2"><a href="#3-daily-visitors-top-pages-and-referrers">3. Daily visitors, top pages and referrers</a></li>
+          <li class="toc-h2"><a href="#4-did-anyone-actualy-read-the-page">4. Did anyone actualy read the page?</a></li>
+        </ul>
+      </aside>
+    </div>
+
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <nav class="post-nav" aria-label="Adjacent posts"><a class="nav-prev" href="/posts/agent-traces-s3-duckdb/"><span class="nav-dir">&larr; older</span><span class="nav-title">Testing agent traces with SQL</span></a><a class="nav-next" href="/posts/product-analytics-s3-duckdb/"><span class="nav-dir">newer &rarr;</span><span class="nav-title">How to do product analytics in S3 with DuckDB</span></a></nav>
+
+    <aside class="colophon" data-analytics-section="handoff">
+      <p>
+        <strong>sql.engineering</strong> &mdash; web, app, and agent events straight into Apache Iceberg in your own AWS S3 bucket.
+        2 months free, then $1/month.
+      </p>
+      <a href="https://sql.engineering">try sql.engineering &rarr;</a>
+    </aside>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>

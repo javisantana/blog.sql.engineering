@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>How to analyze live Wikipedia changes with SQL — sql.engineering</title>
+  <meta name="description" content="Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.">
+  <link rel="canonical" href="https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/posts/analyze-wikipedia-changes-sql/index.md">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="How to analyze live Wikipedia changes with SQL — sql.engineering">
+  <meta property="og:description" content="Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.">
+  <meta property="og:url" content="https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="How to analyze live Wikipedia changes with SQL — sql.engineering">
+  <meta name="twitter:description" content="Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "How to analyze live Wikipedia changes with SQL", "description": "Stream Wikimedia's live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.", "datePublished": "2026-12-26", "url": "https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/", "keywords": "wikipedia, streaming, sql, duckdb, iceberg", "author": {"@type": "Person", "name": "Javi Santana", "url": "https://javisantana.com"}, "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <a class="crumb" href="/">&larr; all writing</a>
+
+    <header class="article-header">
+      <p class="article-byline">
+        <time datetime="2026-12-26">2026-12-26</time>
+        <span>&middot;</span>
+        <span>2 min read</span>
+        <span>&middot;</span>
+        <span>338 words</span>
+        <span>&middot;</span>
+        <span>Javi Santana</span>
+      </p>
+      <h1>How to analyze live Wikipedia changes with SQL</h1>
+      <p class="article-deck">Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.</p>
+      <div class="article-stats">
+        <div class="article-tags"><a class="post-tag" href="/tags/wikipedia/">#wikipedia</a><a class="post-tag" href="/tags/streaming/">#streaming</a><a class="post-tag" href="/tags/sql/">#sql</a><a class="post-tag" href="/tags/duckdb/">#duckdb</a><a class="post-tag" href="/tags/iceberg/">#iceberg</a></div>
+        <a class="raw-md" href="/posts/analyze-wikipedia-changes-sql/index.md">raw .md</a>
+      </div>
+    </header>
+
+      <details class="toc-mobile">
+        <summary>contents &middot; 3 sections</summary>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-pipe-the-sse-firehose-into-sql-engineering">1. Pipe the SSE firehose into sql.engineering</a></li>
+          <li class="toc-h2"><a href="#2-bots-vs-humans-across-wikis">2. Bots vs humans across wikis</a></li>
+          <li class="toc-h2"><a href="#3-finding-live-edit-wars-in-one-query">3. Finding live edit wars in one query</a></li>
+        </ul>
+      </details>
+
+    <div class="article-grid">
+      <article class="prose" data-analytics-section="article">
+<p>Wikimedia publishes every single edit across Wikipedia, Wikidata and Wiktionary as a free public Server-Sent Events stream at <code>https://stream.wikimedia.org/v2/stream/recentchange</code>. No API key, no signup, roughly 50 to 100 real events every second.</p>
+<p>Whenever people demo "real-time streaming to Iceberg" with this feed, they spin up Docker Compose with Kafka, ZooKeeper, Flink, a Schema Registry and MinIO. Half an hour later your laptop fan sounds like an F16 and you still haven't run a single query.</p>
+<p>You can land the exact same stream into Apache Iceberg in your S3 bucket with 25 lines of Python and zero brokers.</p>
+<h2 id="1-pipe-the-sse-firehose-into-sql-engineering">1. Pipe the SSE firehose into <code>sql.engineering</code><a class="heading-anchor" href="#1-pipe-the-sse-firehose-into-sql-engineering" aria-label="Link to section">#</a></h2>
+<p>Each Wikimedia event is a JSON object with <code>wiki</code>, <code>type</code>, <code>title</code>, <code>user</code>, <code>bot</code>, <code>minor</code>, <code>server_name</code>, and <code>length: { old, new }</code>. Batch 100 lines at a time and POST them to your source URL:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">wiki_to_iceberg.py</span><span class="code-sep">&middot;</span><span class="code-lang">python</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-python" data-raw="import json, os, urllib.request
+
+WIKI_URL = &quot;https://stream.wikimedia.org/v2/stream/recentchange&quot;
+INGEST_URL = f&quot;https://sql.engineering/e/{os.environ[&#x27;WRITE_KEY&#x27;]}&quot;
+KEEP = (&quot;wiki&quot;, &quot;type&quot;, &quot;namespace&quot;, &quot;title&quot;, &quot;user&quot;, &quot;bot&quot;, &quot;minor&quot;, &quot;length&quot;, &quot;server_name&quot;, &quot;timestamp&quot;)
+
+req = urllib.request.Request(WIKI_URL, headers={&quot;User-Agent&quot;: &quot;wiki-sql-demo/1.0 (hello@sql.engineering)&quot;})
+batch = []
+
+with urllib.request.urlopen(req) as resp:
+    for raw in resp:
+        if not raw.startswith(b&quot;data: &quot;):
+            continue
+        ev = json.loads(raw[6:])
+        batch.append({k: ev.get(k) for k in KEEP})
+        if len(batch) &gt;= 100:
+            post = urllib.request.Request(
+                INGEST_URL,
+                data=json.dumps(batch).encode(),
+                headers={&quot;Content-Type&quot;: &quot;application/json&quot;},
+            )
+            urllib.request.urlopen(post).read()
+            batch.clear()"><span class="tok-kw">import</span> json, os, urllib.request
+
+WIKI_URL = <span class="tok-str">&quot;https://stream.wikimedia.org/v2/stream/recentchange&quot;</span>
+INGEST_URL = f<span class="tok-str">&quot;https://sql.engineering/e/{os.environ[&#x27;WRITE_KEY&#x27;]}&quot;</span>
+KEEP = (<span class="tok-str">&quot;wiki&quot;</span>, <span class="tok-str">&quot;type&quot;</span>, <span class="tok-str">&quot;namespace&quot;</span>, <span class="tok-str">&quot;title&quot;</span>, <span class="tok-str">&quot;user&quot;</span>, <span class="tok-str">&quot;bot&quot;</span>, <span class="tok-str">&quot;minor&quot;</span>, <span class="tok-str">&quot;length&quot;</span>, <span class="tok-str">&quot;server_name&quot;</span>, <span class="tok-str">&quot;timestamp&quot;</span>)
+
+req = urllib.request.<span class="tok-fn">Request</span>(WIKI_URL, headers={<span class="tok-str">&quot;User-Agent&quot;</span>: <span class="tok-str">&quot;wiki-sql-demo/1.0 (hello@sql.engineering)&quot;</span>})
+batch = []
+
+<span class="tok-kw">with</span> urllib.request.<span class="tok-fn">urlopen</span>(req) <span class="tok-kw">as</span> resp:
+    <span class="tok-kw">for</span> raw <span class="tok-kw">in</span> resp:
+        <span class="tok-kw">if</span> <span class="tok-kw">not</span> raw.<span class="tok-fn">startswith</span>(b<span class="tok-str">&quot;data: &quot;</span>):
+            <span class="tok-kw">continue</span>
+        ev = json.<span class="tok-fn">loads</span>(raw[<span class="tok-num">6</span>:])
+        batch.<span class="tok-fn">append</span>({k: ev.<span class="tok-fn">get</span>(k) <span class="tok-kw">for</span> k <span class="tok-kw">in</span> KEEP})
+        <span class="tok-kw">if</span> <span class="tok-fn">len</span>(batch) &gt;= <span class="tok-num">100</span>:
+            post = urllib.request.<span class="tok-fn">Request</span>(
+                INGEST_URL,
+                data=json.<span class="tok-fn">dumps</span>(batch).<span class="tok-fn">encode</span>(),
+                headers={<span class="tok-str">&quot;Content-Type&quot;</span>: <span class="tok-str">&quot;application/json&quot;</span>},
+            )
+            urllib.request.<span class="tok-fn">urlopen</span>(post).<span class="tok-fn">read</span>()
+            batch.<span class="tok-fn">clear</span>()</code></pre></div>
+<p>Run it for ten minutes. That's roughly 30,000 live Wikimedia events, around 12 MB of raw JSON, landing as ~2.5 MB of compressed Parquet in your S3 Tables bucket. AWS bill for the whole test: less than a penny.</p>
+<h2 id="2-bots-vs-humans-across-wikis">2. Bots vs humans across wikis<a class="heading-anchor" href="#2-bots-vs-humans-across-wikis" aria-label="Link to section">#</a></h2>
+<p>Attach your S3 Iceberg table in DuckDB and check who is actualy doing the editing right now:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">bots_by_wiki.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT
+  json_extract_string(body::JSON, &#x27;$.wiki&#x27;) AS wiki,
+  count(*) AS edits,
+  round(100.0 * avg(CASE WHEN json_extract(body::JSON, &#x27;$.bot&#x27;)::BOOLEAN THEN 1 ELSE 0 END), 1) AS bot_pct,
+  sum(
+    coalesce(json_extract(body::JSON, &#x27;$.length.new&#x27;)::INT, 0) -
+    coalesce(json_extract(body::JSON, &#x27;$.length.old&#x27;)::INT, 0)
+  ) AS net_bytes
+FROM lake.analytics.events
+WHERE json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;edit&#x27;
+GROUP BY 1
+ORDER BY edits DESC
+LIMIT 12;"><span class="tok-kw">SELECT</span>
+  <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.wiki&#x27;</span>) <span class="tok-kw">AS</span> wiki,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> edits,
+  <span class="tok-fn">round</span>(<span class="tok-num">100.0</span> * <span class="tok-fn">avg</span>(<span class="tok-kw">CASE</span> <span class="tok-kw">WHEN</span> <span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.bot&#x27;</span>)::<span class="tok-type">BOOLEAN</span> <span class="tok-kw">THEN</span> <span class="tok-num">1</span> <span class="tok-kw">ELSE</span> <span class="tok-num">0</span> <span class="tok-kw">END</span>), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> bot_pct,
+  <span class="tok-fn">sum</span>(
+    <span class="tok-fn">coalesce</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.length.new&#x27;</span>)::<span class="tok-type">INT</span>, <span class="tok-num">0</span>) -
+    <span class="tok-fn">coalesce</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.length.old&#x27;</span>)::<span class="tok-type">INT</span>, <span class="tok-num">0</span>)
+  ) <span class="tok-kw">AS</span> net_bytes
+<span class="tok-kw">FROM</span> lake.analytics.events
+<span class="tok-kw">WHERE</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;edit&#x27;</span>
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> edits <span class="tok-kw">DESC</span>
+<span class="tok-kw">LIMIT</span> <span class="tok-num">12</span>;</code></pre></div>
+<p>You immediately see the difference between projects: <code>wikidatawiki</code> is usually 60-80% bots maintaining structured items, while <code>enwiki</code> and <code>eswiki</code> are mostly humans fixing typos and arguing over citations.</p>
+<h2 id="3-finding-live-edit-wars-in-one-query">3. Finding live edit wars in one query<a class="heading-anchor" href="#3-finding-live-edit-wars-in-one-query" aria-label="Link to section">#</a></h2>
+<p>Here is a fun one. <strong>An edit war leaves a very specific signature: lots of total byte churn, multiple editors, and almost zero net byte change because people keep reverting each other.</strong></p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">edit_wars.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="WITH edits AS (
+  SELECT
+    json_extract_string(body::JSON, &#x27;$.wiki&#x27;) AS wiki,
+    json_extract_string(body::JSON, &#x27;$.title&#x27;) AS title,
+    json_extract_string(body::JSON, &#x27;$.user&#x27;) AS editor,
+    coalesce(json_extract(body::JSON, &#x27;$.length.new&#x27;)::INT, 0) -
+    coalesce(json_extract(body::JSON, &#x27;$.length.old&#x27;)::INT, 0) AS delta
+  FROM lake.analytics.events
+  WHERE json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;edit&#x27;
+    AND json_extract(body::JSON, &#x27;$.namespace&#x27;)::INT = 0
+    AND NOT coalesce(json_extract(body::JSON, &#x27;$.bot&#x27;)::BOOLEAN, false)
+)
+SELECT
+  wiki,
+  title,
+  count(*) AS edits,
+  count(DISTINCT editor) AS editors,
+  sum(abs(delta)) AS total_churn_bytes,
+  sum(delta) AS net_bytes
+FROM edits
+GROUP BY 1, 2
+HAVING count(*) &gt;= 4 AND count(DISTINCT editor) &gt;= 2
+ORDER BY total_churn_bytes DESC
+LIMIT 15;"><span class="tok-kw">WITH</span> edits <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span>
+    <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.wiki&#x27;</span>) <span class="tok-kw">AS</span> wiki,
+    <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.title&#x27;</span>) <span class="tok-kw">AS</span> title,
+    <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user&#x27;</span>) <span class="tok-kw">AS</span> editor,
+    <span class="tok-fn">coalesce</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.length.new&#x27;</span>)::<span class="tok-type">INT</span>, <span class="tok-num">0</span>) -
+    <span class="tok-fn">coalesce</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.length.old&#x27;</span>)::<span class="tok-type">INT</span>, <span class="tok-num">0</span>) <span class="tok-kw">AS</span> delta
+  <span class="tok-kw">FROM</span> lake.analytics.events
+  <span class="tok-kw">WHERE</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;edit&#x27;</span>
+    <span class="tok-kw">AND</span> <span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.namespace&#x27;</span>)::<span class="tok-type">INT</span> = <span class="tok-num">0</span>
+    <span class="tok-kw">AND</span> <span class="tok-kw">NOT</span> <span class="tok-fn">coalesce</span>(<span class="tok-fn">json_extract</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.bot&#x27;</span>)::<span class="tok-type">BOOLEAN</span>, false)
+)
+<span class="tok-kw">SELECT</span>
+  wiki,
+  title,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> edits,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> editor) <span class="tok-kw">AS</span> editors,
+  <span class="tok-fn">sum</span>(<span class="tok-fn">abs</span>(delta)) <span class="tok-kw">AS</span> total_churn_bytes,
+  <span class="tok-fn">sum</span>(delta) <span class="tok-kw">AS</span> net_bytes
+<span class="tok-kw">FROM</span> edits
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span>
+<span class="tok-kw">HAVING</span> <span class="tok-fn">count</span>(*) &gt;= <span class="tok-num">4</span> <span class="tok-kw">AND</span> <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> editor) &gt;= <span class="tok-num">2</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> total_churn_bytes <span class="tok-kw">DESC</span>
+<span class="tok-kw">LIMIT</span> <span class="tok-num">15</span>;</code></pre></div>
+<p>You can also spot breaking news in real time by grouping <code>enwiki</code> article edits into 5-minute buckets (<code>time_bucket(INTERVAL &#x27;5 minutes&#x27;, ts)</code>) and sorting by unique editors per page. Whenever something happens in the world, the corresponding Wikipedia page spikes within two minutes.</p>
+<p>Zero Kafka, zero Flink, 25 lines of standard-library Python and a DuckDB prompt :)</p>
+      </article>
+      <aside class="toc-rail" aria-label="Table of contents">
+        <p class="toc-title">contents</p>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-pipe-the-sse-firehose-into-sql-engineering">1. Pipe the SSE firehose into sql.engineering</a></li>
+          <li class="toc-h2"><a href="#2-bots-vs-humans-across-wikis">2. Bots vs humans across wikis</a></li>
+          <li class="toc-h2"><a href="#3-finding-live-edit-wars-in-one-query">3. Finding live edit wars in one query</a></li>
+        </ul>
+      </aside>
+    </div>
+
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <nav class="post-nav" aria-label="Adjacent posts"><a class="nav-prev" href="/posts/product-analytics-s3-duckdb/"><span class="nav-dir">&larr; older</span><span class="nav-title">How to do product analytics in S3 with DuckDB</span></a></nav>
+
+    <aside class="colophon" data-analytics-section="handoff">
+      <p>
+        <strong>sql.engineering</strong> &mdash; web, app, and agent events straight into Apache Iceberg in your own AWS S3 bucket.
+        2 months free, then $1/month.
+      </p>
+      <a href="https://sql.engineering">try sql.engineering &rarr;</a>
+    </aside>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>

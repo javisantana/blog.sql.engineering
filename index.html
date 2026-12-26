@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>sql.engineering — Blog</title>
+  <meta name="description" content="Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.">
+  <link rel="canonical" href="https://blog.sql.engineering/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/llms.txt">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="sql.engineering — Blog">
+  <meta property="og:description" content="Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.">
+  <meta property="og:url" content="https://blog.sql.engineering/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="sql.engineering — Blog">
+  <meta name="twitter:description" content="Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Blog", "name": "sql.engineering — Blog", "description": "Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.", "url": "https://blog.sql.engineering/", "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <header class="masthead" data-analytics-section="hero">
+      <h1>Notes on streaming<br><span class="h1-muted">events to S3 Iceberg.</span></h1>
+      <p class="masthead-sub">
+        Short posts, real SQL, and benchmarks from building <strong>sql.engineering</strong>.
+        Plain Markdown available at <a href="/llms.txt">/llms.txt</a> for your coding agent.
+      </p>
+      <div class="masthead-links">
+        <a href="/feed.xml">rss feed</a>
+        <a href="/llms.txt">llms.txt</a>
+        <a href="/tags/">all tags</a>
+      </div>
+    </header>
+
+    <section class="writing-section" id="posts" data-analytics-section="posts">
+      <div class="topic-bar" role="toolbar" aria-label="Filter posts by topic">
+        <button type="button" class="topic-btn active" data-filter-tag="all">all <span class="cnt">5</span></button><button type="button" class="topic-btn" data-filter-tag="duckdb">duckdb <span class="cnt">5</span></button><button type="button" class="topic-btn" data-filter-tag="iceberg">iceberg <span class="cnt">5</span></button><button type="button" class="topic-btn" data-filter-tag="sql">sql <span class="cnt">5</span></button><button type="button" class="topic-btn" data-filter-tag="s3">s3 <span class="cnt">3</span></button><button type="button" class="topic-btn" data-filter-tag="agents">agents <span class="cnt">2</span></button><button type="button" class="topic-btn" data-filter-tag="funnels">funnels <span class="cnt">1</span></button><button type="button" class="topic-btn" data-filter-tag="product-analytics">product-analytics <span class="cnt">1</span></button><button type="button" class="topic-btn" data-filter-tag="streaming">streaming <span class="cnt">1</span></button><button type="button" class="topic-btn" data-filter-tag="web-analytics">web-analytics <span class="cnt">1</span></button><button type="button" class="topic-btn" data-filter-tag="wikipedia">wikipedia <span class="cnt">1</span></button>
+      </div>
+      <ol class="post-index">
+        <li data-tags="wikipedia,streaming,sql,duckdb,iceberg">
+          <a class="post-row" href="/posts/analyze-wikipedia-changes-sql/">
+            <div class="post-aside">
+              <time class="post-date" datetime="2026-12-26">2026-12-26</time>
+              <span class="post-read">2 min read</span>
+            </div>
+            <div class="post-main">
+              <span class="post-title">How to analyze live Wikipedia changes with SQL</span>
+              <p class="post-summary">Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.</p>
+              <div class="post-tags"><span class="post-tag">#wikipedia</span><span class="post-tag">#streaming</span><span class="post-tag">#sql</span><span class="post-tag">#duckdb</span><span class="post-tag">#iceberg</span></div>
+            </div>
+          </a>
+        </li>
+        <li data-tags="product-analytics,sql,duckdb,iceberg,funnels">
+          <a class="post-row" href="/posts/product-analytics-s3-duckdb/">
+            <div class="post-aside">
+              <time class="post-date" datetime="2026-12-26">2026-12-26</time>
+              <span class="post-read">1 min read</span>
+            </div>
+            <div class="post-main">
+              <span class="post-title">How to do product analytics in S3 with DuckDB</span>
+              <p class="post-summary">Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.</p>
+              <div class="post-tags"><span class="post-tag">#product-analytics</span><span class="post-tag">#sql</span><span class="post-tag">#duckdb</span><span class="post-tag">#iceberg</span><span class="post-tag">#funnels</span></div>
+            </div>
+          </a>
+        </li>
+        <li data-tags="web-analytics,sql,duckdb,iceberg,s3">
+          <a class="post-row" href="/posts/web-analytics-s3-duckdb/">
+            <div class="post-aside">
+              <time class="post-date" datetime="2026-12-26">2026-12-26</time>
+              <span class="post-read">2 min read</span>
+            </div>
+            <div class="post-main">
+              <span class="post-title">How to do web analytics in S3 with DuckDB</span>
+              <p class="post-summary">Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.</p>
+              <div class="post-tags"><span class="post-tag">#web-analytics</span><span class="post-tag">#sql</span><span class="post-tag">#duckdb</span><span class="post-tag">#iceberg</span><span class="post-tag">#s3</span></div>
+            </div>
+          </a>
+        </li>
+        <li data-tags="sql,duckdb,iceberg,agents,s3">
+          <a class="post-row" href="/posts/agent-traces-s3-duckdb/">
+            <div class="post-aside">
+              <time class="post-date" datetime="2026-12-25">2026-12-25</time>
+              <span class="post-read">3 min read</span>
+            </div>
+            <div class="post-main">
+              <span class="post-title">Testing agent traces with SQL</span>
+              <p class="post-summary">MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.</p>
+              <div class="post-tags"><span class="post-tag">#sql</span><span class="post-tag">#duckdb</span><span class="post-tag">#iceberg</span><span class="post-tag">#agents</span><span class="post-tag">#s3</span></div>
+            </div>
+          </a>
+        </li>
+        <li data-tags="sql,iceberg,s3,duckdb,agents">
+          <a class="post-row" href="/posts/events-in-your-s3/">
+            <div class="post-aside">
+              <time class="post-date" datetime="2026-12-25">2026-12-25</time>
+              <span class="post-read">1 min read</span>
+            </div>
+            <div class="post-main">
+              <span class="post-title">Why I built sql.engineering</span>
+              <p class="post-summary">Your web events in your own S3 so you or your agent can run SQL on them.</p>
+              <div class="post-tags"><span class="post-tag">#sql</span><span class="post-tag">#iceberg</span><span class="post-tag">#s3</span><span class="post-tag">#duckdb</span><span class="post-tag">#agents</span></div>
+            </div>
+          </a>
+        </li>
+      </ol>
+    </section>
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <section class="block" id="tools-and-products" data-analytics-section="tools_hub">
+      <div class="sec-head">
+        <h2>Tools &amp; guides</h2>
+        <p>Interactive S3 Tables calculators, IAM generators, and honest comparisons on sql.engineering.</p>
+      </div>
+      <ul class="tool-index">
+        <li><a class="tool-row" href="https://sql.engineering/tools/s3-tables-cost-calculator/"><span class="t-kind">free tool</span><span class="t-title">AWS S3 Tables &amp; Iceberg Cost Calculator</span><span class="t-arrow">&rarr;</span></a></li>
+        <li><a class="tool-row" href="https://sql.engineering/tools/s3-tables-iam-generator/"><span class="t-kind">free tool</span><span class="t-title">AWS S3 Tables IAM &amp; DuckDB Setup Generator</span><span class="t-arrow">&rarr;</span></a></li>
+        <li><a class="tool-row" href="https://sql.engineering/products/http-to-iceberg/"><span class="t-kind">product</span><span class="t-title">Stream HTTP JSON Events Straight to Apache Iceberg</span><span class="t-arrow">&rarr;</span></a></li>
+        <li><a class="tool-row" href="https://sql.engineering/alternatives/aws-firehose-iceberg/"><span class="t-kind">alternative</span><span class="t-title">Amazon Data Firehose to Iceberg vs sql.engineering</span><span class="t-arrow">&rarr;</span></a></li>
+      </ul>
+    </section>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>

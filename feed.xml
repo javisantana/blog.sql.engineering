@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>sql.engineering — Blog</title>
+    <link>https://blog.sql.engineering/</link>
+    <atom:link href="https://blog.sql.engineering/feed.xml" rel="self" type="application/rss+xml"/>
+    <description>Streaming JSON events straight to Apache Iceberg (AWS S3 Tables) — guides, free tools, comparisons, and notes from building sql.engineering.</description>
+    <language>en-us</language>
+    <lastBuildDate>Sat, 26 Dec 2026 13:22:56 +0000</lastBuildDate>
+    <item>
+      <title>How to analyze live Wikipedia changes with SQL</title>
+      <link>https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/</link>
+      <guid isPermaLink="true">https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/</guid>
+      <pubDate>Sat, 26 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Stream Wikimedia&#x27;s live recentchange firehose into S3 Iceberg with 25 lines of Python and query bot ratio, edit wars, and byte deltas in DuckDB.</description>
+      <category>wikipedia</category><category>streaming</category><category>sql</category><category>duckdb</category><category>iceberg</category>
+    </item>
+    <item>
+      <title>How to do product analytics in S3 with DuckDB</title>
+      <link>https://blog.sql.engineering/posts/product-analytics-s3-duckdb/</link>
+      <guid isPermaLink="true">https://blog.sql.engineering/posts/product-analytics-s3-duckdb/</guid>
+      <pubDate>Sat, 26 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.</description>
+      <category>product-analytics</category><category>sql</category><category>duckdb</category><category>iceberg</category><category>funnels</category>
+    </item>
+    <item>
+      <title>How to do web analytics in S3 with DuckDB</title>
+      <link>https://blog.sql.engineering/posts/web-analytics-s3-duckdb/</link>
+      <guid isPermaLink="true">https://blog.sql.engineering/posts/web-analytics-s3-duckdb/</guid>
+      <pubDate>Sat, 26 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Drop one script tag on your site, land pageviews and scroll events as Iceberg in your own S3, and answer traffic questions with plain SQL.</description>
+      <category>web-analytics</category><category>sql</category><category>duckdb</category><category>iceberg</category><category>s3</category>
+    </item>
+    <item>
+      <title>Testing agent traces with SQL</title>
+      <link>https://blog.sql.engineering/posts/agent-traces-s3-duckdb/</link>
+      <guid isPermaLink="true">https://blog.sql.engineering/posts/agent-traces-s3-duckdb/</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>MaxQ indexed nvidia/Open-SWE-Traces in a custom Rust DB on S3. I loaded part of the same dataset into sql.engineering and ran the queries with DuckDB.</description>
+      <category>sql</category><category>duckdb</category><category>iceberg</category><category>agents</category><category>s3</category>
+    </item>
+    <item>
+      <title>Why I built sql.engineering</title>
+      <link>https://blog.sql.engineering/posts/events-in-your-s3/</link>
+      <guid isPermaLink="true">https://blog.sql.engineering/posts/events-in-your-s3/</guid>
+      <pubDate>Fri, 25 Dec 2026 00:00:00 +0000</pubDate>
+      <description>Your web events in your own S3 so you or your agent can run SQL on them.</description>
+      <category>sql</category><category>iceberg</category><category>s3</category><category>duckdb</category><category>agents</category>
+    </item>
+  </channel>
+</rss>

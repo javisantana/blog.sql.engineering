@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>Why I built sql.engineering — sql.engineering</title>
+  <meta name="description" content="Your web events in your own S3 so you or your agent can run SQL on them.">
+  <link rel="canonical" href="https://blog.sql.engineering/posts/events-in-your-s3/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/posts/events-in-your-s3/index.md">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="Why I built sql.engineering — sql.engineering">
+  <meta property="og:description" content="Your web events in your own S3 so you or your agent can run SQL on them.">
+  <meta property="og:url" content="https://blog.sql.engineering/posts/events-in-your-s3/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="Why I built sql.engineering — sql.engineering">
+  <meta name="twitter:description" content="Your web events in your own S3 so you or your agent can run SQL on them.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Why I built sql.engineering", "description": "Your web events in your own S3 so you or your agent can run SQL on them.", "datePublished": "2026-12-25", "url": "https://blog.sql.engineering/posts/events-in-your-s3/", "keywords": "sql, iceberg, s3, duckdb, agents", "author": {"@type": "Person", "name": "Javi Santana", "url": "https://javisantana.com"}, "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <a class="crumb" href="/">&larr; all writing</a>
+
+    <header class="article-header">
+      <p class="article-byline">
+        <time datetime="2026-12-25">2026-12-25</time>
+        <span>&middot;</span>
+        <span>1 min read</span>
+        <span>&middot;</span>
+        <span>267 words</span>
+        <span>&middot;</span>
+        <span>Javi Santana</span>
+      </p>
+      <h1>Why I built sql.engineering</h1>
+      <p class="article-deck">Your web events in your own S3 so you or your agent can run SQL on them.</p>
+      <div class="article-stats">
+        <div class="article-tags"><a class="post-tag" href="/tags/sql/">#sql</a><a class="post-tag" href="/tags/iceberg/">#iceberg</a><a class="post-tag" href="/tags/s3/">#s3</a><a class="post-tag" href="/tags/duckdb/">#duckdb</a><a class="post-tag" href="/tags/agents/">#agents</a></div>
+        <a class="raw-md" href="/posts/events-in-your-s3/index.md">raw .md</a>
+      </div>
+    </header>
+
+
+
+    <div class="article-grid no-toc">
+      <article class="prose" data-analytics-section="article">
+<p>Every time I launch a site I hit the same wall. I want to know what users are doing. Pageviews, clicks, signups, basic stuff.</p>
+<p>You have two options and both kind of suck.</p>
+<p>You use a SaaS anayltics tool. Easy to start, then your data is trapped in their UI. You can't run real SQL unless you pay some crazy enterprise plan. Half the time their dashbaord doesn't even show what you want.</p>
+<p>Or you build it yourself. Two days later you are fighting queues, retries, schemas and tiny files in S3. All of that just to count clicks.</p>
+<p>I got tired of losing my time on this.</p>
+<p>The thing is, you don't really need a dashboard anymore. You already have Claude Code or Cursor. Agents are super good at writing SQL. They just need your raw events in a place they can query fast.</p>
+<p><strong>If your events land in your own S3 bucket as Iceberg tables, the problem is solved.</strong></p>
+<p>That's what sql.engineering actualy does. Drop a script tag on your site, or POST JSON to one URL. We write the events straight into Apache Iceberg tables in your own AWS S3. No dashboard, no lock-in, no pipeline to babysit.</p>
+<p>You don't even fill a signup form. Paste <code>/llms.txt</code> into your coding agent, it sets up the account and wires S3 in two minutes. Then you just query your files with DuckDB:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">duckdb</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="SELECT event_name, count(*) AS total
+FROM iceberg_scan(&#x27;s3://your-bucket/warehouse/events&#x27;)
+WHERE ts &gt;= now() - INTERVAL &#x27;7 days&#x27;
+GROUP BY 1 ORDER BY 2 DESC;"><span class="tok-kw">SELECT</span> event_name, <span class="tok-fn">count</span>(*) <span class="tok-kw">AS</span> total
+<span class="tok-kw">FROM</span> <span class="tok-fn">iceberg_scan</span>(<span class="tok-str">&#x27;s3://your-bucket/warehouse/events&#x27;</span>)
+<span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-str">&#x27;7 days&#x27;</span>
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span> <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">2</span> <span class="tok-kw">DESC</span>;</code></pre></div>
+<p>Two months free, then $1/month. I made the math, cheaper than debugging a broken Lambda.</p>
+<p>Just your events in S3 and a terminal with DuckDB :)</p>
+      </article>
+
+    </div>
+
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <nav class="post-nav" aria-label="Adjacent posts"><div></div><a class="nav-next" href="/posts/agent-traces-s3-duckdb/"><span class="nav-dir">newer &rarr;</span><span class="nav-title">Testing agent traces with SQL</span></a></nav>
+
+    <aside class="colophon" data-analytics-section="handoff">
+      <p>
+        <strong>sql.engineering</strong> &mdash; web, app, and agent events straight into Apache Iceberg in your own AWS S3 bucket.
+        2 months free, then $1/month.
+      </p>
+      <a href="https://sql.engineering">try sql.engineering &rarr;</a>
+    </aside>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>

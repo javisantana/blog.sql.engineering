@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F6F7F4">
+  <title>How to do product analytics in S3 with DuckDB — sql.engineering</title>
+  <meta name="description" content="Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.">
+  <link rel="canonical" href="https://blog.sql.engineering/posts/product-analytics-s3-duckdb/">
+  <link rel="index" href="/llms.txt">
+  <link rel="alternate" type="text/markdown" href="/posts/product-analytics-s3-duckdb/index.md">
+  <link rel="alternate" type="application/rss+xml" title="sql.engineering — Blog" href="/feed.xml">
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="sql.engineering">
+  <meta property="og:title" content="How to do product analytics in S3 with DuckDB — sql.engineering">
+  <meta property="og:description" content="Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.">
+  <meta property="og:url" content="https://blog.sql.engineering/posts/product-analytics-s3-duckdb/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="How to do product analytics in S3 with DuckDB — sql.engineering">
+  <meta name="twitter:description" content="Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "How to do product analytics in S3 with DuckDB", "description": "Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.", "datePublished": "2026-12-26", "url": "https://blog.sql.engineering/posts/product-analytics-s3-duckdb/", "keywords": "product-analytics, sql, duckdb, iceberg, funnels", "author": {"@type": "Person", "name": "Javi Santana", "url": "https://javisantana.com"}, "publisher": {"@type": "Organization", "name": "sql.engineering", "url": "https://sql.engineering/"}}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <div class="read-progress" id="read-progress" aria-hidden="true"></div>
+  <div class="page">
+    <header class="top">
+      <a class="mark" href="/">
+        <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true">
+          <rect x="2" y="2" width="14" height="14"/>
+          <line x1="2" y1="6.7" x2="16" y2="6.7"/>
+          <line x1="2" y1="11.3" x2="16" y2="11.3"/>
+          <line x1="7" y1="6.7" x2="7" y2="16"/>
+        </svg>
+        <span class="name">sql.engineering</span>
+        <span class="sub-badge">blog</span>
+      </a>
+      <nav class="mainnav" aria-label="Blog navigation">
+        <a href="/" aria-current="page">writing</a><a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">tools</a><a href="/tags/">tags</a><a href="https://sql.engineering">sql.engineering &nearr;</a>
+      </nav>
+    </header>
+
+    <main>
+    <a class="crumb" href="/">&larr; all writing</a>
+
+    <header class="article-header">
+      <p class="article-byline">
+        <time datetime="2026-12-26">2026-12-26</time>
+        <span>&middot;</span>
+        <span>1 min read</span>
+        <span>&middot;</span>
+        <span>304 words</span>
+        <span>&middot;</span>
+        <span>Javi Santana</span>
+      </p>
+      <h1>How to do product analytics in S3 with DuckDB</h1>
+      <p class="article-deck">Track signups, feature usage, and funnels straight into Apache Iceberg in your S3 bucket and run retention and funnel SQL in DuckDB.</p>
+      <div class="article-stats">
+        <div class="article-tags"><a class="post-tag" href="/tags/product-analytics/">#product-analytics</a><a class="post-tag" href="/tags/sql/">#sql</a><a class="post-tag" href="/tags/duckdb/">#duckdb</a><a class="post-tag" href="/tags/iceberg/">#iceberg</a><a class="post-tag" href="/tags/funnels/">#funnels</a></div>
+        <a class="raw-md" href="/posts/product-analytics-s3-duckdb/index.md">raw .md</a>
+      </div>
+    </header>
+
+      <details class="toc-mobile">
+        <summary>contents &middot; 4 sections</summary>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-track-browser-backend-events-to-the-same-table">1. Track browser + backend events to the same table</a></li>
+          <li class="toc-h2"><a href="#2-conversion-funnels-in-plain-sql">2. Conversion funnels in plain SQL</a></li>
+          <li class="toc-h2"><a href="#3-weekly-cohort-retention">3. Weekly cohort retention</a></li>
+          <li class="toc-h2"><a href="#4-the-actual-superpower-joining-with-your-real-database">4. The actual superpower: joining with your real database</a></li>
+        </ul>
+      </details>
+
+    <div class="article-grid">
+      <article class="prose" data-analytics-section="article">
+<p>Product analytics tools all have the same business model. Free while you have ten users, then $300/month the week your app gets traction, and enterprise pricing if you want your own raw events back in S3.</p>
+<p>And being honest, 90% of product analytics is just three things: did users finish onboarding, which features do they actualy use, and do they come back next week.</p>
+<p>All three are boring SQL.</p>
+<h2 id="1-track-browser-backend-events-to-the-same-table">1. Track browser + backend events to the same table<a class="heading-anchor" href="#1-track-browser-backend-events-to-the-same-table" aria-label="Link to section">#</a></h2>
+<p>In the browser, <code>tracking.js</code> exposes <code>window.analytics.track(name, props)</code>. Call it wherever something meaningful happens:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">app.js</span><span class="code-sep">&middot;</span><span class="code-lang">javascript</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-javascript" data-raw="window.analytics.track(&quot;checkout_started&quot;, { plan: &quot;pro&quot;, billing: &quot;monthly&quot; });">window.analytics.track(&quot;checkout_started&quot;, { plan: &quot;pro&quot;, billing: &quot;monthly&quot; });</code></pre></div>
+<p>For things you don't trust the browser with (billing webhooks, API calls, background jobs, signups), just POST JSON straight from your backend. No SDK, no <code>npm install</code>:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">backend_event.sh</span><span class="code-sep">&middot;</span><span class="code-lang">bash</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-bash" data-raw="curl --http2 -sS -X POST https://sql.engineering/e/&lt;WRITE_KEY&gt; \
+  -H &#x27;Content-Type: application/json&#x27; \
+  -d &#x27;{
+    &quot;type&quot;: &quot;source_created&quot;,
+    &quot;user_id&quot;: &quot;usr_9182&quot;,
+    &quot;plan&quot;: &quot;starter&quot;,
+    &quot;region&quot;: &quot;eu-north-1&quot;
+  }&#x27;">curl<span class="tok-pre"> --http2</span><span class="tok-pre"> -sS</span><span class="tok-pre"> -X</span> POST https://sql.engineering/e/&lt;WRITE_KEY&gt; \
+ <span class="tok-pre"> -H</span> <span class="tok-str">&#x27;Content-Type: application/json&#x27;</span> \
+ <span class="tok-pre"> -d</span> <span class="tok-str">&#x27;{</span>
+<span class="tok-str">    &quot;type&quot;: &quot;source_created&quot;,</span>
+<span class="tok-str">    &quot;user_id&quot;: &quot;usr_9182&quot;,</span>
+<span class="tok-str">    &quot;plan&quot;: &quot;starter&quot;,</span>
+<span class="tok-str">    &quot;region&quot;: &quot;eu-north-1&quot;</span>
+<span class="tok-str">  }&#x27;</span></code></pre></div>
+<p>Notice there is no schema migration step. You add a new property to the JSON object on Tuesday and query it in DuckDB five minutes later.</p>
+<h2 id="2-conversion-funnels-in-plain-sql">2. Conversion funnels in plain SQL<a class="heading-anchor" href="#2-conversion-funnels-in-plain-sql" aria-label="Link to section">#</a></h2>
+<p>Forget clicking through a slow funnel builder UI. In DuckDB you compute a multi-step user funnel in one scan:</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">funnel.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="WITH user_steps AS (
+  SELECT
+    json_extract_string(body::JSON, &#x27;$.user_id&#x27;) AS user_id,
+    bool_or(json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;signup_completed&#x27;) AS s1_signup,
+    bool_or(json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;source_created&#x27;)   AS s2_source,
+    bool_or(json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;first_query_run&#x27;)  AS s3_query,
+    bool_or(json_extract_string(body::JSON, &#x27;$.type&#x27;) = &#x27;plan_upgraded&#x27;)    AS s4_paid
+  FROM lake.analytics.events
+  WHERE ts &gt;= now() - INTERVAL 30 DAY
+    AND json_extract_string(body::JSON, &#x27;$.user_id&#x27;) IS NOT NULL
+  GROUP BY 1
+)
+SELECT
+  count(*) FILTER (WHERE s1_signup) AS signed_up,
+  count(*) FILTER (WHERE s1_signup AND s2_source) AS created_source,
+  count(*) FILTER (WHERE s1_signup AND s2_source AND s3_query) AS ran_query,
+  count(*) FILTER (WHERE s1_signup AND s2_source AND s3_query AND s4_paid) AS paid,
+  round(100.0 * count(*) FILTER (WHERE s1_signup AND s4_paid) / nullif(count(*) FILTER (WHERE s1_signup), 0), 1) AS signup_to_paid_pct
+FROM user_steps;"><span class="tok-kw">WITH</span> user_steps <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span>
+    <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user_id&#x27;</span>) <span class="tok-kw">AS</span> user_id,
+    <span class="tok-fn">bool_or</span>(<span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;signup_completed&#x27;</span>) <span class="tok-kw">AS</span> s1_signup,
+    <span class="tok-fn">bool_or</span>(<span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;source_created&#x27;</span>)   <span class="tok-kw">AS</span> s2_source,
+    <span class="tok-fn">bool_or</span>(<span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;first_query_run&#x27;</span>)  <span class="tok-kw">AS</span> s3_query,
+    <span class="tok-fn">bool_or</span>(<span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) = <span class="tok-str">&#x27;plan_upgraded&#x27;</span>)    <span class="tok-kw">AS</span> s4_paid
+  <span class="tok-kw">FROM</span> lake.analytics.events
+  <span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">30</span> DAY
+    <span class="tok-kw">AND</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user_id&#x27;</span>) <span class="tok-kw">IS</span> <span class="tok-kw">NOT</span> <span class="tok-kw">NULL</span>
+  <span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+)
+<span class="tok-kw">SELECT</span>
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup) <span class="tok-kw">AS</span> signed_up,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup <span class="tok-kw">AND</span> s2_source) <span class="tok-kw">AS</span> created_source,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup <span class="tok-kw">AND</span> s2_source <span class="tok-kw">AND</span> s3_query) <span class="tok-kw">AS</span> ran_query,
+  <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup <span class="tok-kw">AND</span> s2_source <span class="tok-kw">AND</span> s3_query <span class="tok-kw">AND</span> s4_paid) <span class="tok-kw">AS</span> paid,
+  <span class="tok-fn">round</span>(<span class="tok-num">100.0</span> * <span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup <span class="tok-kw">AND</span> s4_paid) / <span class="tok-fn">nullif</span>(<span class="tok-fn">count</span>(*) <span class="tok-kw">FILTER</span> (<span class="tok-kw">WHERE</span> s1_signup), <span class="tok-num">0</span>), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> signup_to_paid_pct
+<span class="tok-kw">FROM</span> user_steps;</code></pre></div>
+<p>Want to slice that funnel by signup plan, country, or feature flag? Add one column to <code>GROUP BY</code>. Try doing that cleanly when your SaaS UI caps breakdown properties on the starter tier.</p>
+<h2 id="3-weekly-cohort-retention">3. Weekly cohort retention<a class="heading-anchor" href="#3-weekly-cohort-retention" aria-label="Link to section">#</a></h2>
+<p>This is the chart every founder puts in investor updates (and usually spends half a day fighting a BI tool to build):</p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">retention.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="WITH activity AS (
+  SELECT DISTINCT
+    json_extract_string(body::JSON, &#x27;$.user_id&#x27;) AS user_id,
+    date_trunc(&#x27;week&#x27;, ts)::DATE AS active_week
+  FROM lake.analytics.events
+  WHERE ts &gt;= now() - INTERVAL 84 DAY
+    AND json_extract_string(body::JSON, &#x27;$.user_id&#x27;) IS NOT NULL
+),
+cohorts AS (
+  SELECT user_id, min(active_week) AS cohort_week
+  FROM activity
+  GROUP BY 1
+)
+SELECT
+  c.cohort_week,
+  date_diff(&#x27;week&#x27;, c.cohort_week, a.active_week) AS week_n,
+  count(DISTINCT a.user_id) AS active_users,
+  round(100.0 * count(DISTINCT a.user_id) / first_value(count(DISTINCT a.user_id))
+        OVER (PARTITION BY c.cohort_week ORDER BY date_diff(&#x27;week&#x27;, c.cohort_week, a.active_week)), 1) AS retained_pct
+FROM cohorts c
+JOIN activity a USING (user_id)
+GROUP BY 1, 2
+ORDER BY 1 DESC, 2 ASC;"><span class="tok-kw">WITH</span> activity <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> <span class="tok-kw">DISTINCT</span>
+    <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user_id&#x27;</span>) <span class="tok-kw">AS</span> user_id,
+    <span class="tok-fn">date_trunc</span>(<span class="tok-str">&#x27;week&#x27;</span>, ts)::<span class="tok-type">DATE</span> <span class="tok-kw">AS</span> active_week
+  <span class="tok-kw">FROM</span> lake.analytics.events
+  <span class="tok-kw">WHERE</span> ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">84</span> DAY
+    <span class="tok-kw">AND</span> <span class="tok-fn">json_extract_string</span>(body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user_id&#x27;</span>) <span class="tok-kw">IS</span> <span class="tok-kw">NOT</span> <span class="tok-kw">NULL</span>
+),
+cohorts <span class="tok-kw">AS</span> (
+  <span class="tok-kw">SELECT</span> user_id, <span class="tok-fn">min</span>(active_week) <span class="tok-kw">AS</span> cohort_week
+  <span class="tok-kw">FROM</span> activity
+  <span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+)
+<span class="tok-kw">SELECT</span>
+  c.cohort_week,
+  <span class="tok-fn">date_diff</span>(<span class="tok-str">&#x27;week&#x27;</span>, c.cohort_week, a.active_week) <span class="tok-kw">AS</span> week_n,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> a.user_id) <span class="tok-kw">AS</span> active_users,
+  <span class="tok-fn">round</span>(<span class="tok-num">100.0</span> * <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> a.user_id) / <span class="tok-fn">first_value</span>(<span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> a.user_id))
+        <span class="tok-kw">OVER</span> (<span class="tok-kw">PARTITION</span> <span class="tok-kw">BY</span> c.cohort_week <span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-fn">date_diff</span>(<span class="tok-str">&#x27;week&#x27;</span>, c.cohort_week, a.active_week)), <span class="tok-num">1</span>) <span class="tok-kw">AS</span> retained_pct
+<span class="tok-kw">FROM</span> cohorts c
+<span class="tok-kw">JOIN</span> activity a <span class="tok-kw">USING</span> (user_id)
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>, <span class="tok-num">2</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span> <span class="tok-kw">DESC</span>, <span class="tok-num">2</span> <span class="tok-kw">ASC</span>;</code></pre></div>
+<h2 id="4-the-actual-superpower-joining-with-your-real-database">4. The actual superpower: joining with your real database<a class="heading-anchor" href="#4-the-actual-superpower-joining-with-your-real-database" aria-label="Link to section">#</a></h2>
+<p><strong>The moment product analytics lives in S3 Iceberg, you can join clickstream events straight against your Postgres users table or a Stripe CSV in the same DuckDB query.</strong></p>
+<div class="code-block"><div class="code-head"><span class="code-meta"><span class="code-title">revenue_by_feature.sql</span><span class="code-sep">&middot;</span><span class="code-lang">sql</span></span><button type="button" class="code-copy" data-copy-code>copy</button></div><pre><code class="lang-sql" data-raw="ATTACH &#x27;dbname=prod host=localhost&#x27; AS pg (TYPE postgres, READ_ONLY);
+
+SELECT
+  json_extract_string(e.body::JSON, &#x27;$.type&#x27;) AS feature,
+  count(DISTINCT u.id) AS users,
+  sum(u.mrr_cents) / 100.0 AS total_mrr_usd
+FROM lake.analytics.events e
+JOIN pg.public.users u
+  ON u.id = json_extract_string(e.body::JSON, &#x27;$.user_id&#x27;)
+WHERE e.ts &gt;= now() - INTERVAL 30 DAY
+GROUP BY 1
+ORDER BY total_mrr_usd DESC;"><span class="tok-kw">ATTACH</span> <span class="tok-str">&#x27;dbname=prod host=localhost&#x27;</span> <span class="tok-kw">AS</span> <span class="tok-fn">pg</span> (TYPE postgres, READ_ONLY);
+
+<span class="tok-kw">SELECT</span>
+  <span class="tok-fn">json_extract_string</span>(e.body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.type&#x27;</span>) <span class="tok-kw">AS</span> feature,
+  <span class="tok-fn">count</span>(<span class="tok-kw">DISTINCT</span> u.id) <span class="tok-kw">AS</span> users,
+  <span class="tok-fn">sum</span>(u.mrr_cents) / <span class="tok-num">100.0</span> <span class="tok-kw">AS</span> total_mrr_usd
+<span class="tok-kw">FROM</span> lake.analytics.events e
+<span class="tok-kw">JOIN</span> pg.public.users u
+  <span class="tok-kw">ON</span> u.id = <span class="tok-fn">json_extract_string</span>(e.body::<span class="tok-type">JSON</span>, <span class="tok-str">&#x27;$.user_id&#x27;</span>)
+<span class="tok-kw">WHERE</span> e.ts &gt;= <span class="tok-fn">now</span>() - INTERVAL <span class="tok-num">30</span> DAY
+<span class="tok-kw">GROUP</span> <span class="tok-kw">BY</span> <span class="tok-num">1</span>
+<span class="tok-kw">ORDER</span> <span class="tok-kw">BY</span> total_mrr_usd <span class="tok-kw">DESC</span>;</code></pre></div>
+<p>No reverse-ETL, no Fivetran bill, no syncing customer PII into a third-party SaaS just to check which feature drives paid renewals.</p>
+<p>Just events in S3 and SQL on your laptop :)</p>
+      </article>
+      <aside class="toc-rail" aria-label="Table of contents">
+        <p class="toc-title">contents</p>
+        <ul class="toc-list">
+          <li class="toc-h2"><a href="#1-track-browser-backend-events-to-the-same-table">1. Track browser + backend events to the same table</a></li>
+          <li class="toc-h2"><a href="#2-conversion-funnels-in-plain-sql">2. Conversion funnels in plain SQL</a></li>
+          <li class="toc-h2"><a href="#3-weekly-cohort-retention">3. Weekly cohort retention</a></li>
+          <li class="toc-h2"><a href="#4-the-actual-superpower-joining-with-your-real-database">4. The actual superpower: joining with your real database</a></li>
+        </ul>
+      </aside>
+    </div>
+
+    <div class="stipple-break" aria-hidden="true">░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░</div>
+
+    <nav class="post-nav" aria-label="Adjacent posts"><a class="nav-prev" href="/posts/web-analytics-s3-duckdb/"><span class="nav-dir">&larr; older</span><span class="nav-title">How to do web analytics in S3 with DuckDB</span></a><a class="nav-next" href="/posts/analyze-wikipedia-changes-sql/"><span class="nav-dir">newer &rarr;</span><span class="nav-title">How to analyze live Wikipedia changes with SQL</span></a></nav>
+
+    <aside class="colophon" data-analytics-section="handoff">
+      <p>
+        <strong>sql.engineering</strong> &mdash; web, app, and agent events straight into Apache Iceberg in your own AWS S3 bucket.
+        2 months free, then $1/month.
+      </p>
+      <a href="https://sql.engineering">try sql.engineering &rarr;</a>
+    </aside>
+    </main>
+
+    <footer class="site-footer" data-analytics-section="footer">
+      <div class="footer-row">
+        <span>&copy; 2026 sql.engineering</span>
+        <div class="footer-links">
+          <a href="https://sql.engineering">home</a>
+          <a href="https://sql.engineering/products/">products</a><a href="https://sql.engineering/tools/">free tools</a><a href="https://sql.engineering/alternatives/">alternatives</a>
+          <a href="/feed.xml">rss</a>
+          <a href="/llms.txt">llms.txt</a>
+          <a href="https://github.com/javisantana" target="_blank" rel="noopener noreferrer">github</a>
+          <a href="https://x.com/javisantana" target="_blank" rel="noopener noreferrer">x</a>
+          <a href="mailto:hello@sql.engineering">contact</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/assets/blog.js" defer></script>
+  <script defer src="https://sql.engineering/tracking.js" data-key="wk_b349eae2d31859bd8549e1f15de33f65"></script>
+</body>
+</html>
