@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://blog.sql.engineering/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/</loc></url>
+  <url><loc>https://blog.sql.engineering/posts/analyze-wikipedia-changes-sql/</loc></url>
+  <url><loc>https://blog.sql.engineering/posts/product-analytics-s3-duckdb/</loc></url>
+  <url><loc>https://blog.sql.engineering/posts/web-analytics-s3-duckdb/</loc></url>
+  <url><loc>https://blog.sql.engineering/posts/agent-traces-s3-duckdb/</loc></url>
+  <url><loc>https://blog.sql.engineering/posts/events-in-your-s3/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/agents/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/duckdb/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/funnels/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/iceberg/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/product-analytics/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/s3/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/sql/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/streaming/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/web-analytics/</loc></url>
+  <url><loc>https://blog.sql.engineering/tags/wikipedia/</loc></url>
+</urlset>
